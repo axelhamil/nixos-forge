@@ -74,8 +74,12 @@
                 RemainAfterExit = true;
               };
               script = ''
-                stepped=$(($(date +%s%N) - 1500000000))
+                before=$(date +%s%N)
+                read -r started _ < /proc/uptime
                 ${lib.optionalString pkgs.stdenv.hostPlatform.isx86_64 "${pkgs.kmod}/bin/modprobe rtc_cmos"}
+                read -r finished _ < /proc/uptime
+                elapsed=$(((10#''${finished/./} - 10#''${started/./}) * 10000000))
+                stepped=$((before + elapsed - 1500000000))
                 date -s "@$((stepped / 1000000000)).$(printf %09d $((stepped % 1000000000)))"
               '';
             };

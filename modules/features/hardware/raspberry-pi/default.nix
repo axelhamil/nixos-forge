@@ -6,6 +6,16 @@ let
   board =
     model:
     { lib, pkgs, ... }:
+    let
+      toolsInt128Types = rec {
+        name = "tools-add-128-bit-integer-types-for-aarch64";
+        patch = pkgs.fetchpatch {
+          name = name + ".patch";
+          url = "https://github.com/torvalds/linux/commit/10a47fb67340bca274276faf855d7d460afd9a7a.patch";
+          hash = "sha256-w6ZnvodW2kS3bqtZVvVN5qDt1Zc7fJvnywki3MBsER0=";
+        };
+      };
+    in
     {
       imports = [
         raspberrypi.lib.inject-overlays
@@ -19,7 +29,7 @@ let
         pkgs."linuxPackages_rpi${model}".extend (
           _: prev: {
             kernel = prev.kernel.override (args: {
-              kernelPatches = args.kernelPatches ++ [ pkgs.kernelPatches.tools_128bit_types ];
+              kernelPatches = args.kernelPatches ++ [ toolsInt128Types ];
             });
           }
         )

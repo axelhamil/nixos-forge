@@ -1401,6 +1401,39 @@ fn files_older_than_the_boot_setup_are_not_lost() {
     );
 }
 
+#[test]
+fn files_tmpfiles_declares_are_recreated_at_boot_whatever_the_clock_did() {
+    let disk = Disk::new();
+    disk.link("var/run", "../run");
+    disk.link("var/lock", "../run/lock");
+    disk.write("var/lib/btrbk/.ssh/config");
+    disk.write("var/lib/doctor-late");
+    let mut fake = disk.fake();
+    fake.answer(
+        "systemd-tmpfiles --cat-config",
+        Answer::ok(
+            "# /etc/tmpfiles.d/var.conf\n\
+             L /var/run - - - - ../run\n\
+             \n\
+             # /etc/tmpfiles.d/legacy.conf\n\
+             L /var/lock - - - - ../run/lock\n\
+             d /var/lib/btrbk/.ssh 0700 btrbk btrbk\n\
+             f /var/lib/btrbk/.ssh/config 0700 btrbk btrbk - StrictHostKeyChecking=accept-new\n",
+        ),
+    );
+
+    let (output, _) = fake.run(&wiped(), true);
+
+    assert_eq!(
+        line(&output, "Impermanence"),
+        "[WARN] Impermanence   1 files written to / since boot are lost at the next boot"
+    );
+    assert!(output.contains("/var/lib/doctor-late"), "{output}");
+    assert!(!output.contains("/var/run"), "{output}");
+    assert!(!output.contains("/var/lock"), "{output}");
+    assert!(!output.contains("/var/lib/btrbk"), "{output}");
+}
+
 fn fork_command(dir: &Path, name: &str, describe: &str, doctor: &str) {
     let path = dir.join(format!("forge-{name}"));
     write_executable(

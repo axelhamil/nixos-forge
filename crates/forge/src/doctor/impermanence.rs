@@ -4,7 +4,7 @@ use std::path::{Component, Path, PathBuf};
 
 use super::lost_files::Walk;
 use super::report::{Report, Status};
-use super::{Context, Mount, boot_setup};
+use super::{Context, Invocation, Mount, boot_setup};
 
 const CHECK: &str = "Impermanence";
 const SUMMARY_ROWS: usize = 10;
@@ -44,7 +44,7 @@ pub(super) fn check(context: &Context, report: &mut Report) -> io::Result<()> {
         }
     };
     let pruned = pruned(context, mounts);
-    let owned = activation_owned(context);
+    let owned = recreated_at_boot(context);
     let files = Walk {
         root: &context.system.root,
         pruned: &pruned,
@@ -91,6 +91,28 @@ fn pruned(context: &Context, mounts: Vec<Mount>) -> HashSet<PathBuf> {
         .map(|mount| mount.target)
         .filter(|target| target != root)
         .chain(context.config.ephemeral_paths.iter().cloned())
+        .collect()
+}
+
+fn recreated_at_boot(context: &Context) -> HashSet<PathBuf> {
+    let mut owned = activation_owned(context);
+    owned.extend(tmpfiles_declared(context));
+    owned
+}
+
+fn tmpfiles_declared(context: &Context) -> Vec<PathBuf> {
+    let answer = context
+        .system
+        .commands
+        .run(&Invocation::new("systemd-tmpfiles", &["--cat-config"]));
+
+    answer
+        .stdout
+        .lines()
+        .map(str::trim_start)
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_whitespace().nth(1))
+        .map(PathBuf::from)
         .collect()
 }
 
